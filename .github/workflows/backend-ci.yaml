@@ -9,6 +9,8 @@ on:
 
 jobs:
     cs-fix:
+        # Installing needs Ibexa's private package repository (updates.ibexa.co).
+        if: github.repository_owner == 'ibexa'
         name: Run code style check
         runs-on: "ubuntu-26.04"
         strategy:
@@ -33,6 +35,8 @@ jobs:
                   composer run-script check-cs -- --format=checkstyle | cs2pr
 
     tests:
+        # Installing needs Ibexa's private package repository (updates.ibexa.co).
+        if: github.repository_owner == 'ibexa'
         name: Tests
         runs-on: "ubuntu-26.04"
         timeout-minutes: 10

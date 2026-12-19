@@ -54,8 +54,11 @@ class Google implements ClientInterface, LoggerAwareInterface
         $this->apiKey = $configuration['apiKey'];
     }
 
-    public function translate(string $payload, ?string $from, string $to): string
-    {
+    public function translate(
+        string $payload,
+        ?string $from,
+        string $to
+    ): string {
         if ($this->logger) {
             $this->logger->log('info', sprintf(
                 'Calling %s for translated content (length %s)',
@@ -100,7 +103,11 @@ class Google implements ClientInterface, LoggerAwareInterface
 
     public function supportsLanguage(string $languageCode): bool
     {
-        return \in_array($this->normalized($languageCode), self::LANGUAGE_CODES);
+        try {
+            return \in_array($this->normalized($languageCode), self::LANGUAGE_CODES);
+        } catch (InvalidLanguageCodeException $e) {
+            return false;
+        }
     }
 
     private function normalized(string $languageCode): string

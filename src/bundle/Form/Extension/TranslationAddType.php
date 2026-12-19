@@ -11,7 +11,7 @@ namespace Ibexa\Bundle\AutomatedTranslation\Form\Extension;
 use Ibexa\AdminUi\Form\Type\Content\Translation\TranslationAddType as BaseTranslationAddType;
 use Ibexa\AutomatedTranslation\ClientProvider;
 use Ibexa\Bundle\AutomatedTranslation\Form\TranslationAddDataTransformer;
-use Ibexa\Contracts\AutomatedTranslation\Client\ClientInterface;
+use Ibexa\Contracts\Core\Repository\Values\Content\Language;
 use Ibexa\Core\MVC\Symfony\Locale\LocaleConverterInterface;
 use Symfony\Component\Form\AbstractTypeExtension;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -20,6 +20,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class TranslationAddType extends AbstractTypeExtension
 {
@@ -27,12 +28,16 @@ class TranslationAddType extends AbstractTypeExtension
 
     private LocaleConverterInterface $localeConverter;
 
+    private TranslatorInterface $translator;
+
     public function __construct(
         ClientProvider $clientProvider,
-        LocaleConverterInterface $localeConverter
+        LocaleConverterInterface $localeConverter,
+        TranslatorInterface $translator
     ) {
         $this->clientProvider = $clientProvider;
         $this->localeConverter = $localeConverter;
+        $this->translator = $translator;
     }
 
     public static function getExtendedTypes(): iterable
@@ -40,8 +45,10 @@ class TranslationAddType extends AbstractTypeExtension
         return [BaseTranslationAddType::class];
     }
 
-    public function buildForm(FormBuilderInterface $builder, array $options): void
-    {
+    public function buildForm(
+        FormBuilderInterface $builder,
+        array $options
+    ): void {
         $clients = $this->clientProvider->getClients();
         $clientsCount = count($clients);
 
@@ -57,7 +64,7 @@ class TranslationAddType extends AbstractTypeExtension
                     [
                         'label' => $client->getServiceFullName(),
                         'value' => $client->getServiceAlias(),
-                        'data' => true,
+                        'data' => false,
                         'required' => false,
                         'disabled' => true,
                     ]
@@ -65,6 +72,18 @@ class TranslationAddType extends AbstractTypeExtension
             $builder->addModelTransformer(new TranslationAddDataTransformer());
 
             return;
+        }
+
+        $choices = [];
+        $noServiceLabel = $this->translator->trans(
+            'automated_translation.no_service',
+            [],
+            'ibexa_automated_translation'
+        );
+        $choices[$noServiceLabel] = TranslationAddDataTransformer::NO_SERVICE;
+
+        foreach ($this->clientProvider->getClients() as $client) {
+            $choices[$client->getServiceFullName()] = $client->getServiceAlias();
         }
 
         $builder
@@ -76,36 +95,29 @@ class TranslationAddType extends AbstractTypeExtension
                     'expanded' => false,
                     'multiple' => false,
                     'required' => false,
-                    'choices' => ['' => 'no-service'] + $this->clientProvider->getClients(),
-                    'choice_label' => static function ($client) {
-                        if ($client instanceof ClientInterface) {
-                            return ucfirst($client->getServiceFullName());
-                        }
-
-                        return $client;
-                    },
-                    'choice_value' => static function ($client): string {
-                        if ($client instanceof ClientInterface) {
-                            return $client->getServiceAlias();
-                        }
-
-                        return '';
-                    },
-                    'disabled' => true,
+                    'choices' => $choices,
+                    'disabled' => false,
+                    'placeholder' => false,
                 ]
             );
         $builder->addModelTransformer(new TranslationAddDataTransformer());
     }
 
-    public function buildView(FormView $view, FormInterface $form, array $options): void
-    {
+    public function buildView(
+        FormView $view,
+        FormInterface $form,
+        array $options
+    ): void {
         // let's pass to the template/form the possible language
         $map = [];
 
-        $fillMap = function ($key, array &$map) use ($form): void {
+        $fillMap = function (
+            $key,
+            array &$map
+        ) use ($form): void {
             $languages = $form->get($key);
             $choices = $languages->getConfig()->getAttribute('choice_list')->getChoices();
-            /** @var \Ibexa\Contracts\Core\Repository\Values\Content\Language $language */
+            /** @var Language $language */
             foreach ($choices as $language) {
                 foreach ($this->clientProvider->getClients() as $client) {
                     $posix = $this->localeConverter->convertToPOSIX($language->languageCode);
@@ -122,7 +134,13 @@ class TranslationAddType extends AbstractTypeExtension
         $fillMap('language', $map);
         $fillMap('base_language', $map);
 
+        $supportedProviderMap = [];
+        foreach ($map as $provider => $languages) {
+            $supportedProviderMap["data-supported-translation-languages-$provider"] = implode(' ', $languages);
+        }
+
         $view->vars['autotranslated_data'] = $map;
+        $view->vars['supported_provider_map'] = $supportedProviderMap;
         parent::buildView($view, $form, $options);
     }
 

@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(mixed\)\: bool\)\|null, Closure\(array\)\: array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/bundle/DependencyInjection/IbexaAutomatedTranslationExtension.php
-
-		-
 			message: '#^Access to protected property Ibexa\\AdminUi\\Form\\Data\\ContentTranslationData\:\:\$content\.$#'
 			identifier: property.protected
 			count: 4
@@ -25,7 +19,7 @@ parameters:
 			path: src/bundle/Form/Extension/ContentEditType.php
 
 		-
-			message: '#^Class Ibexa\\Bundle\\AutomatedTranslation\\Form\\TranslationAddDataTransformer implements generic interface Symfony\\Component\\Form\\DataTransformerInterface but does not specify its types\: T, R$#'
+			message: '#^Class Ibexa\\Bundle\\AutomatedTranslation\\Form\\TranslationAddDataTransformer implements generic interface Symfony\\Component\\Form\\DataTransformerInterface but does not specify its types\: TValue, TTransformedValue$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/bundle/Form/TranslationAddDataTransformer.php

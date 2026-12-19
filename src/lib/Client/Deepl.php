@@ -58,8 +58,11 @@ class Deepl implements ClientInterface
         $this->authKey = $configuration['authKey'];
     }
 
-    public function translate(string $payload, ?string $from, string $to): string
-    {
+    public function translate(
+        string $payload,
+        ?string $from,
+        string $to
+    ): string {
         $parameters = [
             'target_lang' => $this->normalized($to),
             'tag_handling' => 'xml',
@@ -90,7 +93,11 @@ class Deepl implements ClientInterface
 
     public function supportsLanguage(string $languageCode): bool
     {
-        return \in_array($this->normalized($languageCode), self::LANGUAGE_CODES);
+        try {
+            return \in_array($this->normalized($languageCode), self::LANGUAGE_CODES);
+        } catch (InvalidLanguageCodeException $e) {
+            return false;
+        }
     }
 
     private function normalized(string $languageCode): string

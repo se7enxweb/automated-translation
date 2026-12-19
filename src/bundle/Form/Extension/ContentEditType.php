@@ -42,12 +42,14 @@ class ContentEditType extends AbstractTypeExtension
         return [BaseContentEditType::class];
     }
 
-    public function buildForm(FormBuilderInterface $builder, array $options): void
-    {
+    public function buildForm(
+        FormBuilderInterface $builder,
+        array $options
+    ): void {
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
             function (FormEvent $event): void {
-                /** @var \Ibexa\AdminUi\Form\Data\ContentTranslationData $data */
+                /** @var ContentTranslationData $data */
                 $data = $event->getData();
                 if (!$data instanceof ContentTranslationData) {
                     return;

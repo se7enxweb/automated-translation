@@ -10,7 +10,9 @@ namespace Ibexa\AutomatedTranslation\Encoder\Field;
 
 use Ibexa\AutomatedTranslation\Encoder\BlockAttribute\BlockAttributeEncoderManager;
 use Ibexa\AutomatedTranslation\Exception\EmptyTranslatedAttributeException;
+use Ibexa\AutomatedTranslation\TextFieldCdataCleaner;
 use Ibexa\Contracts\AutomatedTranslation\Encoder\Field\FieldEncoderInterface;
+use Ibexa\Contracts\AutomatedTranslation\Encoder\MarkupEncoderInterface;
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Core\FieldType\Value as APIValue;
 use Ibexa\FieldTypePage\FieldType\LandingPage\Value;
@@ -18,7 +20,7 @@ use Ibexa\FieldTypePage\FieldType\Page\Block\Definition\BlockDefinitionFactoryIn
 use InvalidArgumentException;
 use Symfony\Component\Serializer\Encoder\XmlEncoder;
 
-final class PageBuilderFieldEncoder implements FieldEncoderInterface
+final class PageBuilderFieldEncoder implements FieldEncoderInterface, MarkupEncoderInterface
 {
     private const string CDATA_FAKER_TAG = 'fake_blocks_cdata';
 
@@ -26,12 +28,16 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
 
     private BlockDefinitionFactoryInterface $blockDefinitionFactory;
 
+    private TextFieldCdataCleaner $textFieldCdataCleaner;
+
     public function __construct(
         BlockAttributeEncoderManager $blockAttributeEncoderManager,
-        BlockDefinitionFactoryInterface $blockDefinitionFactory
+        BlockDefinitionFactoryInterface $blockDefinitionFactory,
+        TextFieldCdataCleaner $textFieldCdataCleaner
     ) {
         $this->blockAttributeEncoderManager = $blockAttributeEncoderManager;
         $this->blockDefinitionFactory = $blockDefinitionFactory;
+        $this->textFieldCdataCleaner = $textFieldCdataCleaner;
     }
 
     public function canEncode(Field $field): bool
@@ -46,10 +52,11 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
 
     public function encode(Field $field): string
     {
-        /** @var \Ibexa\FieldTypePage\FieldType\LandingPage\Value $value */
+        /** @var Value $value */
         $value = $field->value;
         $page = $value->getPage();
         $blocks = [];
+        $markupTypes = [];
 
         $blockIterable = $page === null ? [] : $page->getBlockIterator();
 
@@ -69,6 +76,10 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
                     continue;
                 }
 
+                if ($this->blockAttributeEncoderManager->producesMarkup($attributeType)) {
+                    $markupTypes[$attributeType] = $attributeType;
+                }
+
                 $attrs[$attributeName] = [
                     '@type' => $attributeType,
                     '#' => $attributeValue,
@@ -76,8 +87,8 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
             }
 
             $blocks[$block->getId()] = [
-              'name' => $block->getName(),
-              'attributes' => $attrs,
+                'name' => $block->getName(),
+                'attributes' => $attrs,
             ];
         }
 
@@ -85,20 +96,21 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
         $payload = $encoder->encode($blocks, XmlEncoder::FORMAT, [
             XmlEncoder::ROOT_NODE_NAME => 'blocks',
         ]);
-
-        $payload = str_replace('<?xml version="1.0"?>' . "\n", '', $payload);
+        $payload = $this->textFieldCdataCleaner->clear($payload, array_values($markupTypes));
 
         $payload = str_replace(
-            ['<![CDATA[', ']]>'],
-            ['<' . self::CDATA_FAKER_TAG . '>', '</' . self::CDATA_FAKER_TAG . '>'],
+            ['<?xml version="1.0"?>' . "\n", '<![CDATA[', ']]>'],
+            ['', '<' . self::CDATA_FAKER_TAG . '>', '</' . self::CDATA_FAKER_TAG . '>'],
             $payload
         );
 
         return (string) $payload;
     }
 
-    public function decode(string $value, $previousFieldValue): APIValue
-    {
+    public function decode(
+        string $value,
+        $previousFieldValue
+    ): APIValue {
         $encoder = new XmlEncoder();
         $data = str_replace(
             ['<' . self::CDATA_FAKER_TAG . '>', '</' . self::CDATA_FAKER_TAG . '>'],
@@ -106,7 +118,7 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
             $value
         );
 
-        /** @var \Ibexa\FieldTypePage\FieldType\LandingPage\Value $previousFieldValue */
+        /** @var Value $previousFieldValue */
         $page = $previousFieldValue->getPage();
         if ($page === null) {
             return new Value(null);
@@ -140,8 +152,10 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
     /**
      * @param mixed $value
      */
-    private function encodeBlockAttribute(string $type, $value): ?string
-    {
+    private function encodeBlockAttribute(
+        string $type,
+        $value
+    ): ?string {
         try {
             $value = $this->blockAttributeEncoderManager->encode($type, $value);
         } catch (InvalidArgumentException) {
@@ -151,8 +165,10 @@ final class PageBuilderFieldEncoder implements FieldEncoderInterface
         return $value;
     }
 
-    private function decodeBlockAttribute(string $type, string $value): ?string
-    {
+    private function decodeBlockAttribute(
+        string $type,
+        string $value
+    ): ?string {
         try {
             $value = $this->blockAttributeEncoderManager->decode($type, $value);
         } catch (InvalidArgumentException | EmptyTranslatedAttributeException $e) {
